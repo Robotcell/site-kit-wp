@@ -11,12 +11,12 @@ The event tracking system consists of several layers:
 - **Configuration System**: Global tracking settings and user preferences
 
 The implementation lives in `assets/js/util/tracking/`:
-- `index.js` — bootstraps tracking from the global config and re-exports the public API.
-- `createTracking.js` — factory that wires up the config, snippet, and event functions.
-- `createTrackEvent.js` — builds `trackEvent()`.
-- `createInitializeSnippet.js` — injects the gtag `<script>` and pushes the initial `config`.
-- `createDataLayerPush.js` — pushes onto the Site Kit data layer.
-- `constants.js` — `DATA_LAYER` and `SCRIPT_IDENTIFIER`.
+- `index.ts` — bootstraps tracking from the global config and re-exports the public API.
+- `createTracking.ts` — factory that wires up the config, snippet, and event functions.
+- `createTrackEvent.ts` — builds `trackEvent()`.
+- `createInitializeSnippet.ts` — injects the gtag `<script>` and pushes the initial `config`.
+- `createDataLayerPush.ts` — pushes onto the Site Kit data layer.
+- `constants.ts` — `DATA_LAYER` and `SCRIPT_IDENTIFIER`.
 
 The public functions are also re-exported from `@/js/util`, so most components import
 `trackEvent` / `trackEventOnce` from `@/js/util` (or directly from `@/js/util/tracking`).
@@ -37,7 +37,7 @@ await trackEvent(
     'category',    // Event category (required)
     'action',      // Event action (required)
     'label',       // Event label (optional)
-    value          // Event value (optional, non-negative integer)
+    value          // Event value (optional, number or string)
 );
 
 // Example: Track widget view
@@ -78,13 +78,15 @@ trackEventOnce(
 - **category** (string, required): High-level grouping for the event (e.g., `'mainDashboard_analytics-widget'`)
 - **action** (string, required): Specific user action (e.g., `'widget_view'`, `'click_link'`, `'activate_module'`)
 - **label** (string, optional): Additional context or identifier (e.g., module slug, widget name)
-- **value** (number, optional): Non-negative integer for measurable outcomes (e.g., count, duration)
+- **value** (number or string, optional): Event value, such as a count or duration (e.g., `500`), or a short code (e.g., `'unknown_error'`; the `api_error` event sends an HTTP status or an error code)
 
 ### Promise-based Execution
 
-`trackEvent()` returns a promise that resolves when the event is sent or times out (it
-always resolves — it never rejects, so tracking never produces user-facing errors). Note
-that `trackEventOnce()` does not return a promise:
+`trackEvent()` returns a promise that always resolves and never rejects, so tracking never
+produces user-facing errors. It resolves when the event is sent, after a one-second timeout
+if it is not, and at once, with no event sent, while tracking is off or when the user has the
+Google Analytics opt-out browser extension. A resolved promise therefore does not show that
+the event was sent. Note that `trackEventOnce()` does not return a promise:
 
 ```javascript
 // Async/await pattern
@@ -103,7 +105,7 @@ const trackModuleActivation = async () => {
 // Promise pattern
 trackEvent('dashboard', 'widget_expand', 'traffic')
     .then(() => {
-        // Event tracked successfully
+        // Tracking finished or was skipped; the event may not have been sent
         updateUIState();
     })
     .catch(() => {
@@ -135,7 +137,7 @@ Real examples:
 ```
 
 Feature tours set their category via a `gaEventCategory` callback (e.g.
-`assets/js/feature-tours/shared-key-metrics.js`) rather than calling `trackEvent`
+`assets/js/feature-tours/shared-key-metrics.ts`) rather than calling `trackEvent`
 directly.
 
 ### Action Standards
@@ -295,10 +297,10 @@ if ( ! config.trackingEnabled ) {
 
 Events are sent through a dedicated Site Kit data layer (not the default `window.dataLayer`).
 The data layer global is `_googlesitekitDataLayer` (exported as `DATA_LAYER` from
-`constants.js`):
+`constants.ts`):
 
 ```javascript
-// Internal data layer structure (createDataLayerPush.js).
+// Internal data layer structure (createDataLayerPush.ts).
 // NOTE: it must push the `arguments` object itself — using an ES6 spread
 // (`...args`) causes tracking events to silently fail. See issue #1181.
 function dataLayerPush() {
@@ -306,7 +308,7 @@ function dataLayerPush() {
     target[ DATA_LAYER ].push( arguments );
 }
 
-// Event data structure (createTrackEvent.js)
+// Event data structure (createTrackEvent.ts)
 const eventData = {
     send_to: 'site_kit',
     event_category: category,
@@ -319,7 +321,7 @@ dataLayerPush( 'event', action, { ...eventData, event_callback } );
 
 ### User Properties
 
-When the snippet initializes (`createInitializeSnippet.js`), it pushes a `config` command
+When the snippet initializes (`createInitializeSnippet.ts`), it pushes a `config` command
 that includes plugin/user context for segmentation. The shape is:
 
 ```javascript
@@ -373,7 +375,7 @@ if ( window._gaUserPrefs?.ioo?.() ) {
 ### Testing Tracking Events
 
 The common pattern in the codebase is to import the tracking module namespace and spy on
-`trackEvent` (see `assets/js/hooks/useActivateModuleCallback.test.js`):
+`trackEvent` (see `assets/js/hooks/useActivateModuleCallback.test.ts`):
 
 ```javascript
 import * as tracking from '@/js/util/tracking';

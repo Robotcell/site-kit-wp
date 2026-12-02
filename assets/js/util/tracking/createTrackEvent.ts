@@ -33,7 +33,7 @@ export default function createTrackEvent(
 	 * @param {string} category The category of the event.
 	 * @param {string} action   The action name of the event.
 	 * @param {string} [label]  Optional. The label of the event.
-	 * @param {number} [value]  Optional. A non-negative integer that will appear as the event value.
+	 * @param {number|string} [value] Optional. The event value, a number or a string.
 	 * @return {Promise} Promise that always resolves.
 	 */
 	// eslint-disable-next-line require-await
